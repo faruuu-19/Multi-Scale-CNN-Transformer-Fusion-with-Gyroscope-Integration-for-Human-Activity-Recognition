@@ -47,7 +47,7 @@ All 3-channel and 6-channel experiments use the same aligned windows. The scaler
 python -u train_revision.py --stage train --device mps --suite core --seeds 42 43 44 --resume
 ```
 
-This runs nine fits: the repository's local baseline, full v2 with three channels, and full v2 with six channels, each with three seeds. Defaults are batch size 32, at most 100 epochs, and early stopping with patience 15 on validation accuracy. Identical augmentation and optimizer settings are used across models to compare architectures. **The local baseline has not been verified as an exact reproduction of the published SETransformer.** Describe it accordingly until that audit is done.
+This runs nine fits: the corrected paper-specified baseline, full v2 with three channels, and full v2 with six channels, each with three seeds. Defaults are batch size 32, at most 100 epochs, and early stopping with patience 15 on validation accuracy. Identical augmentation and optimizer settings are used across models to compare architectures. **The baseline matches the stated architectural dimensions, with disclosed assumptions and an 18-class adaptation; exact reproduction of the published score is not claimed.** See [the baseline audit](colab_cuda/BASELINE_VERIFICATION.md). Old baseline checkpoints must be rerun; Colab notebook 01 uses a new output directory.
 
 The full six-channel v2 has 874,010 parameters for 18 classes and 872,462 for six classes, matching the saved original notebook counts. This runner keeps standard Transformer internal residual paths. `no_outer_skip` removes only the extra outer skip. It retains the original v2 design's absence of explicit positional encoding. It does not add an untested architectural novelty.
 

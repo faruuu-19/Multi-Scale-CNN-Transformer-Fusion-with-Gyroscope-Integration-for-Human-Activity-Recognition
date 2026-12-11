@@ -27,6 +27,18 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(sum(p.numel() for p in tr.RevisionModel('full6',18).parameters()),874010)
         self.assertEqual(sum(p.numel() for p in tr.RevisionModel('full6',6).parameters()),872462)
 
+    def test_baseline_matches_stated_paper_dimensions(self):
+        m=tr.RevisionModel('baseline3',18)
+        self.assertEqual(m.front.in_features,3); self.assertEqual(m.front.out_features,128)
+        self.assertEqual(len(m.blocks),2)
+        self.assertEqual(m.blocks[0].self_attn.num_heads,4)
+        self.assertFalse(m.blocks[0].norm_first)
+        self.assertEqual(m.se.fc[0].in_features,128); self.assertEqual(m.se.fc[0].out_features,8)
+        self.assertIsInstance(m.pool,tr.Pool)
+        self.assertEqual(m.pool.fc[0].out_features,64)
+        self.assertIsInstance(m.pool.fc[1],torch.nn.Tanh)
+        self.assertEqual(m.head.in_features,128); self.assertEqual(m.head.out_features,18)
+
     def test_windows_respect_gaps_and_labels(self):
         n=20
         frame=pd.DataFrame(dict(subject=[1600]*n,label=['A']*10+['B']*10,

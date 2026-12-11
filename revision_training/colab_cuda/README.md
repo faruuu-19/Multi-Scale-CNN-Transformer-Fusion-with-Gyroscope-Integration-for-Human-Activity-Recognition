@@ -6,7 +6,7 @@ Each person runs their three notebooks sequentially on their own Colab GPU allow
 
 | Person | Notebook | Configuration |
 |---|---|---|
-| Faryal | [Open 01 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/01_WISDM_baseline.ipynb) | Local baseline |
+| Faryal | [Open 01 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/01_WISDM_baseline.ipynb) | Paper-specified baseline, adapted to 18 classes |
 | Faryal | [Open 02 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/02_WISDM_full_accel.ipynb) | Full v2, accelerometer only |
 | Faryal | [Open 03 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/03_WISDM_full_accel_gyro.ipynb) | Full v2, accelerometer + gyroscope |
 | Amna | [Open 04 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/04_WISDM_no_CNN.ipynb) | Ablation: no CNN |
@@ -33,13 +33,13 @@ If GPU memory is insufficient at batch size 32, agree on a smaller batch size **
 
 Per seed: `best.pt`, `last.pt`, `config.json`, `environment.json`, `history.json`, `train_complete.json`; after final test: `test_metrics.json`, `test_predictions.csv`, per-class report and confusion-matrix plot. Each notebook also saves validation curves, per-run test CSV, and a test mean/std summary.
 
-The collector requires all 27 runs by default and checks duplicate jobs, matching preprocessing per dataset, common runner hash/training settings, and final test availability. It produces a combined seed table, accuracy/macro-F1 mean ± sample standard deviation, and paired per-seed differences. It does **not** declare statistical significance.
+The collector requires all 27 runs by default and checks duplicate jobs, matching preprocessing per dataset, approved runner-version hashes/common training settings, and final test availability. It produces a combined seed table, accuracy/macro-F1 mean ± sample standard deviation, and paired per-seed differences. It does **not** declare statistical significance.
 
-The existing local baseline is not yet verified as an exact reproduction of the published SETransformer. Use `full3` as the component-removal reference and `full6` versus `full3` for gyroscope fusion. UCI-HAR is a separate training experiment, not transfer learning.
+Notebook 01 now matches the explicitly stated baseline architecture and adapts its output to 18 classes. Unspecified FFN/dropout choices and the common training protocol are disclosed in [BASELINE_VERIFICATION.md](BASELINE_VERIFICATION.md); exact reproduction of the published score is not claimed. Use `full3` as the component-removal reference and `full6` versus `full3` for fusion. UCI-HAR is separate training, not transfer learning.
 
 ## Reproducibility and validation
 
-Embedded runner SHA256: `a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0`. Every notebook embeds exactly this same runner. All defaults use split seed 42 and training seeds 42, 43, 44. Prepared data are identical across all WISDM models and channels.
+Corrected baseline runner SHA256: `92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e`. Notebooks 02–09 retain `a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0` for checkpoint compatibility; their models and training are unchanged. Approved version pairs are explicitly listed in runner_compatibility.json. All defaults use split seed 42 and seeds 42, 43, 44. Prepared data are identical across WISDM models and channels.
 
 CPU tests and real-dataset preprocessing/batch checks passed. The notebooks’ code cells are parsed and their configuration/source consistency is checked locally. Full Colab CUDA execution and the 27 accuracy experiments have not been run here; the included smoke cell checks the assigned GPU before training.
 

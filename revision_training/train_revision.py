@@ -252,11 +252,14 @@ class RevisionModel(nn.Module):
         super().__init__(); self.variant=variant
         self.channels=6 if variant=='full6' else 3
         if variant=='baseline3':
-            # Original repository's local Table I baseline; not verified paper reproduction.
-            self.front=nn.Linear(3,64)
-            layer=nn.TransformerEncoderLayer(64,4,128,dropout=.1,batch_first=True)
+            # Paper Sections 3.3-3.7/Table 1: width 128, 2 layers, 4 heads,
+            # SE reduction 16, tanh attention hidden width 64, no positional encoding.
+            # FFN width 512/dropout .1 are disclosed choices: paper does not state them.
+            # Output classes and training protocol are adapted to the matched study.
+            self.front=nn.Linear(3,128)
+            layer=nn.TransformerEncoderLayer(128,4,512,dropout=.1,batch_first=True)
             self.blocks=nn.ModuleList([deepcopy(layer) for _ in range(2)])
-            self.se=SE(64,4); self.pool=nn.Linear(64,1); self.head=nn.Linear(64,classes)
+            self.se=SE(128,16); self.pool=Pool(128); self.head=nn.Linear(128,classes)
         else:
             self.front=nn.Linear(self.channels,128) if variant=='no_cnn' else CNN(self.channels,(7,) if variant=='single_scale' else (3,7,15))
             self.blocks=nn.ModuleList([Block(variant!='no_outer_skip') for _ in range(3)])
@@ -267,7 +270,7 @@ class RevisionModel(nn.Module):
         x=self.front(x)
         for b in self.blocks: x=b(x)
         x=self.se(x)
-        if self.variant=='baseline3': x=(x*self.pool(x).softmax(1)).sum(1)
+        if self.variant=='baseline3': x=self.pool(x)
         else: x=x.mean(1) if self.pool is None else self.pool(x)
         return self.head(x)
 
@@ -321,6 +324,8 @@ def run_one(args,cache,meta,variant,seed,device):
     cfg=dict(version=VERSION,script_sha256=digest(__file__),dataset=args.dataset,variant=variant,seed=seed,manifest_sha256=digest(cache/'manifest.json'),
              epochs=args.epochs,batch_size=args.batch_size,lr=args.lr,patience=args.patience,
              parameters=sum(p.numel() for p in model.parameters()),device=str(device),torch=torch.__version__)
+    if variant=='baseline3':
+        cfg['baseline_specification']='paper-stated architecture; FFN=512/dropout=0.1 assumed; output classes and shared training protocol adapted; not exact score reproduction'
     folder=args.output/'runs'/args.dataset/variant/f'seed_{seed}'; folder.mkdir(parents=True,exist_ok=True)
     if (folder/'config.json').exists() and json.loads((folder/'config.json').read_text()) != cfg:
         raise ValueError(f'Configuration changed at {folder}; choose a new --output directory')

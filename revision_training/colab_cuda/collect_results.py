@@ -13,8 +13,10 @@ VARIANTS=['baseline3','full3','full6','no_cnn','single_scale','no_outer_skip','n
 EXPECTED={(d,v,s) for d,variants in [('wisdm',VARIANTS),('uci',['full6'])] for v in variants for s in [42,43,44]}
 
 
-def collect(root,allow_incomplete=False):
-    records={}; manifests={}; shared=None; script=None; torch_version=None
+def collect(root,allow_incomplete=False,source_policy=True):
+    records={}; manifests={}; shared=None; script=None; torch_version=None; script_hashes=set()
+    policy_path=Path(__file__).with_name('runner_compatibility.json')
+    policy=json.loads(policy_path.read_text())['allowed_script_sha256_by_variant'] if source_policy and policy_path.exists() else None
     for path in sorted(root.rglob('config.json')):
         cfg=json.loads(path.read_text())
         if not all(k in cfg for k in ['dataset','variant','seed','manifest_sha256','script_sha256']): continue
@@ -24,8 +26,12 @@ def collect(root,allow_incomplete=False):
         settings=tuple(cfg[k] for k in ['epochs','batch_size','lr','patience'])
         if shared is not None and shared!=settings: raise ValueError('Training settings differ; do not combine different studies.')
         shared=settings
-        if script is not None and script!=cfg['script_sha256']: raise ValueError('Runner code hashes differ; investigate before pooling.')
+        if policy is not None:
+            if cfg['script_sha256'] not in policy.get(cfg['variant'],[]):
+                raise ValueError(f'Unapproved implementation for {key}. For baseline3, rerun the corrected notebook 01; old baseline results are not accepted.')
+        elif script is not None and script!=cfg['script_sha256']: raise ValueError('Runner code hashes differ; investigate before pooling.')
         script=cfg['script_sha256']
+        script_hashes.add(script)
         if torch_version is not None and torch_version!=cfg['torch']: raise ValueError('Torch versions differ; investigate before pooling.')
         torch_version=cfg['torch']
         if cfg['dataset'] in manifests and manifests[cfg['dataset']]!=cfg['manifest_sha256']:
@@ -47,7 +53,7 @@ def collect(root,allow_incomplete=False):
         records[key]=record
     missing=sorted(EXPECTED-set(records)); pending=sorted(k for k,r in records.items() if not r['complete'])
     status=dict(expected_runs=len(EXPECTED),found_runs=len(records),test_complete=sum(r['complete'] for r in records.values()),
-                missing_jobs=missing,pending_test=pending,runner_sha256=script,torch=torch_version,
+                missing_jobs=missing,pending_test=pending,runner_sha256s=sorted(script_hashes),torch=torch_version,
                 note='Training seed variability on a fixed subject split; no significance test is performed.')
     if (missing or pending) and not allow_incomplete:
         raise ValueError(f'Incomplete study: {len(missing)} missing jobs, {len(pending)} without final test. Finish these first, or use --allow-incomplete for a labeled progress report. Details: {status}')
