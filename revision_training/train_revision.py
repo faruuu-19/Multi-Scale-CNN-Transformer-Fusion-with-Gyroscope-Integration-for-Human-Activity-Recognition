@@ -1,4 +1,4 @@
-"""Subject-disjoint HAR experiments. Run --help; no training runs on import."""
+"""Original-scope HAR experiments with separated raw-data evaluation blocks. Run --help; no training runs on import."""
 from __future__ import annotations
 import argparse
 from copy import deepcopy
@@ -23,7 +23,7 @@ from torch import nn
 from torch.utils.data import Dataset, DataLoader
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 
-VERSION = 'revision-1'
+VERSION = 'revision-2-original-scope'
 WISDM_URL = 'https://archive.ics.uci.edu/ml/machine-learning-databases/00507/wisdm-dataset.zip'
 UCI_URL = 'https://archive.ics.uci.edu/ml/machine-learning-databases/00240/UCI%20HAR%20Dataset.zip'
 VARIANTS = ['baseline3', 'full3', 'full6', 'no_cnn', 'single_scale', 'no_outer_skip', 'no_se', 'mean_pool']
@@ -88,72 +88,125 @@ def read_sensor(path):
     return df, {'invalid_rows': invalid, 'exact_duplicate_rows': duplicates, 'sha256': digest(path)}
 
 
-def split_subjects(subjects, seed, sizes):
-    subjects = np.array(sorted(subjects), dtype=int)
-    if sum(sizes) != len(subjects): raise ValueError('Subject count differs from expected dataset')
-    shuffled = np.random.default_rng(seed).permutation(subjects)
-    a, b = sizes[:2]
-    out = dict(train=sorted(shuffled[:a].tolist()), val=sorted(shuffled[a:a+b].tolist()),
-               test=sorted(shuffled[a+b:].tolist()))
-    assert not (set(out['train']) & set(out['val']) or set(out['train']) & set(out['test']) or set(out['val']) & set(out['test']))
-    return out
 
 
-def continuous_windows(df, length, stride, gap_factor):
-    """No window crosses a subject, label transition, or timestamp discontinuity."""
-    df = df.sort_values('timestamp', kind='stable').reset_index(drop=True)
-    t = df.timestamp.to_numpy(dtype=np.int64)
-    dt = np.diff(t); good = dt[dt > 0]
-    if len(good) == 0: raise ValueError('No positive timestamp increments')
-    threshold = gap_factor * float(np.median(good))
-    labels = df.label.to_numpy()
-    cuts = np.r_[0, np.flatnonzero((dt <= 0) | (dt > threshold) | (labels[1:] != labels[:-1])) + 1, len(df)]
-    values = df[['x','y','z','gx','gy','gz']].to_numpy(dtype=np.float32)
-    windows, ys, provenance = [], [], []
-    for lo, hi in zip(cuts[:-1], cuts[1:]):
-        for start in range(int(lo), int(hi) - length + 1, stride):
-            windows.append(values[start:start+length]); ys.append(labels[start])
-            provenance.append([int(df.subject.iloc[0]), int(t[start]), int(t[start+length-1])])
-    if not windows: raise ValueError('No continuous windows for subject')
-    return np.stack(windows), ys, np.asarray(provenance, dtype=np.int64), values, threshold
+
+
+def blocked_roles(labels, train_fraction=.64, development_fraction=.80):
+    """Assign chronological raw rows inside each contiguous activity recording.
+
+    The same people may occur in each partition. Roles are assigned BEFORE windows.
+    """
+    labels=np.asarray(labels)
+    roles=np.empty(len(labels),dtype=np.int8); blocks=[]
+    cuts=np.r_[0,np.flatnonzero(labels[1:]!=labels[:-1])+1,len(labels)]
+    for recording,(lo,hi) in enumerate(zip(cuts[:-1],cuts[1:])):
+        a=int(lo)+int((int(hi)-int(lo))*train_fraction)
+        b=int(lo)+int((int(hi)-int(lo))*development_fraction)
+        roles[lo:a]=0; roles[a:b]=1; roles[b:hi]=2
+        blocks.append(dict(recording=recording,label=str(labels[lo]),start=int(lo),train_end=a,val_end=b,end=int(hi)))
+    return roles,blocks
+
+
+def blocked_windows(df, length=200, stride=50):
+    """Original single-label sliding windows, dropping all split-crossing windows.
+
+    No timestamp-gap exclusion is added: the original pipeline's matched readings
+    are retained. Gap statistics are audited, rather than silently filtering rows.
+    """
+    if df.empty:raise ValueError('No aligned sensor rows')
+    df=df.sort_values('timestamp',kind='stable').reset_index(drop=True)
+    t=df.timestamp.to_numpy(dtype=np.int64)
+    if len(t)>1 and not np.all(np.diff(t)>0): raise ValueError('Timestamp keys must be unique and ordered')
+    labels=df.label.to_numpy(); roles,blocks=blocked_roles(labels)
+    values=df[['x','y','z','gx','gy','gz']].to_numpy(dtype=np.float32)
+    out={name:[[],[],[]] for name in ['train','val','test']}
+    discarded=dict(mixed_activity=0,cross_partition=0)
+    for start in range(0,len(df)-length+1,stride):
+        end=start+length
+        if np.any(labels[start:end]!=labels[start]): discarded['mixed_activity']+=1; continue
+        if np.any(roles[start:end]!=roles[start]): discarded['cross_partition']+=1; continue
+        part=['train','val','test'][int(roles[start])]
+        out[part][0].append(values[start:end]);out[part][1].append(str(labels[start]))
+        out[part][2].append([int(df.subject.iloc[0]),int(t[start]),int(t[end-1])])
+    for part,(xs,ys,ps) in out.items():
+        out[part]=[np.stack(xs) if xs else np.empty((0,length,6),dtype=np.float32),ys,
+                   np.asarray(ps,dtype=np.int64).reshape(-1,3)]
+    for block in blocks:
+        for name,lo,hi in [('train',block['start'],block['train_end']),('val',block['train_end'],block['val_end']),('test',block['val_end'],block['end'])]:
+            block[name+'_raw_rows']=hi-lo
+            block[name+'_first_timestamp']=int(t[lo]) if hi>lo else None
+            block[name+'_last_timestamp']=int(t[hi-1]) if hi>lo else None
+    positive=np.diff(t);positive=positive[positive>0]
+    median=float(np.median(positive)) if len(positive) else None
+    audit=dict(raw_rows=len(df),raw_partition_rows={name:int(np.sum(roles==i)) for i,name in enumerate(out)},
+               blocks=blocks,discarded_windows=discarded,median_timestamp_step=median,
+               large_timestamp_gaps=int(np.sum(np.diff(t)>3*median)) if median else 0,
+               timestamp_gap_filter_applied=False)
+    return out,audit
+
+
+def intervals_overlap(a,b):
+    """Conservative raw-sample separation check for monotonic source timestamps."""
+    if len(a)==0 or len(b)==0:return False
+    for subject in set(a[:,0])&set(b[:,0]):
+        left=a[a[:,0]==subject];right=b[b[:,0]==subject]
+        left=left[np.argsort(left[:,1])];right=right[np.argsort(right[:,1])]
+        i=j=0
+        while i<len(left) and j<len(right):
+            if left[i,1]<=right[j,2] and right[j,1]<=left[i,2]:return True
+            if left[i,2]<right[j,1]:i+=1
+            else:j+=1
+    return False
 
 
 def prepare_wisdm(args, cache):
-    root = args.data_dir / 'wisdm-dataset/raw/phone'
-    files = {}
-    for path in sorted((root / 'accel').glob('*.txt')):
-        match = re.search(r'(\d{4})', path.name)
-        if not match: raise ValueError(f'Unknown subject filename: {path}')
-        files[int(match[1])] = path
-    split = split_subjects(files, args.split_seed, (35, 8, 8))
-    classes = list('ABCDEFGHIJKLMOPQRS')
-    accum = {k: [[], [], []] for k in split}; audit = []
-    sums = np.zeros(6); sq = np.zeros(6); count = 0
-    for subject, path in files.items():
-        gyro = root / 'gyro' / path.name.replace('accel', 'gyro')
-        acc, a = read_sensor(path); gyr, g = read_sensor(gyro)
-        if set(acc.subject) != {subject} or set(gyr.subject) != {subject}: raise ValueError('Filename/subject mismatch')
-        gyr = gyr.rename(columns={'x':'gx', 'y':'gy', 'z':'gz'})
-        df = acc.merge(gyr, on=['subject','label','timestamp'], validate='one_to_one')
-        part = next(k for k,v in split.items() if subject in v)
-        x, y, provenance, raw, gap = continuous_windows(df, 200, args.stride, args.gap_factor)
-        if not set(y).issubset(classes): raise ValueError(f'Unknown activity code for subject {subject}')
-        accum[part][0].append(x); accum[part][1].extend(classes.index(c) for c in y); accum[part][2].append(provenance)
-        if part == 'train':
-            v = raw.astype(np.float64); sums += v.sum(0); sq += (v*v).sum(0); count += len(v)
-        audit.append(dict(subject=subject, partition=part, accel=a, gyro=g, matched_rows=len(df),
-                          accel_unmatched_rows=len(acc)-len(df), gyro_unmatched_rows=len(gyr)-len(df),
-                          windows=len(x), missing_activity_codes=sorted(set(classes)-set(y)),gap_threshold_timestamp_units=gap))
-        print(f'{subject} {part}: {len(df)} aligned rows, {len(x)} windows', flush=True)
+    root=args.data_dir/'wisdm-dataset/raw/phone'
+    paths=sorted((root/'accel').glob('*.txt'))
+    if len(paths)!=51:raise ValueError('Expected the original 51 WISDM phone files')
+    classes=list('ABCDEFGHIJKLMOPQRS');accum={p:[[],[],[]] for p in ['train','val','test']};audit=[]
+    sums=np.zeros(6);squares=np.zeros(6);n_observations=0
+    for path in paths:
+        match=re.search(r'(\d{4})',path.name)
+        if not match:raise ValueError('Unknown subject filename')
+        subject=int(match[1]);gyro=root/'gyro'/path.name.replace('accel','gyro')
+        acc,a=read_sensor(path);gyr,g=read_sensor(gyro)
+        if set(acc.subject)!={subject} or set(gyr.subject)!={subject}:raise ValueError('Subject mismatch')
+        gyr=gyr.rename(columns={'x':'gx','y':'gy','z':'gz'})
+        df=acc.merge(gyr,on=['subject','label','timestamp'],validate='one_to_one',sort=False)
+        portions,quality=blocked_windows(df,200,args.stride)
+        for part,(x,y,provenance) in portions.items():
+            if not set(y).issubset(classes):raise ValueError('Unknown activity code')
+            accum[part][0].append(x);accum[part][1].extend(classes.index(c) for c in y);accum[part][2].append(provenance)
+            if part=='train' and len(x):
+                raw=x.reshape(-1,6).astype(np.float64)
+                sums+=raw.sum(0);squares+=(raw*raw).sum(0);n_observations+=len(raw)
+        audit.append(dict(subject=subject,accel=a,gyro=g,aligned_rows=len(df),accel_unmatched_rows=len(acc)-len(df),
+                         gyro_unmatched_rows=len(gyr)-len(df),windows={k:len(v[0]) for k,v in portions.items()},**quality))
+        print(subject,{k:len(v[0]) for k,v in portions.items()},flush=True)
+    subjects={};provenances={}
     for part,(xs,ys,ps) in accum.items():
-        if set(ys)!=set(range(len(classes))): raise ValueError(f'Partition {part} lacks an activity; inspect the predeclared split')
-        np.save(cache / f'{part}_x.npy', np.concatenate(xs)); np.save(cache / f'{part}_y.npy', np.array(ys, dtype=np.int64))
-        np.save(cache / f'{part}_provenance.npy', np.concatenate(ps))
-    mean = sums/count; std = np.sqrt(np.maximum(sq/count - mean*mean, 1e-12))
-    np.savez(cache/'scaler.npz', mean=mean.astype(np.float32), std=std.astype(np.float32))
-    return dict(subjects=split, classes=classes, audit=audit, scaler_fit='unique aligned raw training rows only',
-                sensor_channels=['phone_accel_x','phone_accel_y','phone_accel_z','phone_gyro_x','phone_gyro_y','phone_gyro_z'],
-                activity_names='Codes preserved; use official activity_key.txt to interpret names')
+        if set(ys)!=set(range(18)):raise ValueError(f'Missing activity in {part}')
+        x=np.concatenate(xs);y=np.asarray(ys,dtype=np.int64);prov=np.concatenate(ps)
+        np.save(cache/f'{part}_x.npy',x);np.save(cache/f'{part}_y.npy',y);np.save(cache/f'{part}_provenance.npy',prov)
+        subjects[part]=sorted(np.unique(prov[:,0]).tolist());provenances[part]=prov
+    for a,b in [('train','val'),('train','test'),('val','test')]:
+        if intervals_overlap(provenances[a],provenances[b]):raise AssertionError(f'Shared raw samples: {a}/{b}')
+    if not (set(subjects['val'])|set(subjects['test'])).issubset(subjects['train']):
+        raise ValueError('The known-participant experiment contains an unseen evaluation participant')
+    mean=sums/n_observations;std=np.sqrt(np.maximum(squares/n_observations-mean*mean,0))
+    std=np.where(std>0,std,1.)
+    np.savez(cache/'scaler.npz',mean=mean.astype(np.float32),std=std.astype(np.float32))
+    return dict(subjects=subjects,classes=classes,audit=audit,
+        evaluation_scope='subject-dependent, within-recording chronological blocks; not unseen-person or unseen-session generalization',
+        nominal_raw_fractions=dict(train=.64,val=.16,test=.20),
+        split_rule='For each participant/activity recording, assign chronological raw rows to train/val/test before windowing; discard split-crossing windows.',
+        scaler_fit='training windows only, preserving the original full-pipeline normalization weighting',
+        no_raw_sample_overlap_verified=True,participants_shared_intentionally=True,
+        sensor_channels=['phone_accel_x','phone_accel_y','phone_accel_z','phone_gyro_x','phone_gyro_y','phone_gyro_z'],
+        activity_names='Official activity codes retained')
+
+
 
 
 def prepare_uci(args, cache):
@@ -183,7 +236,8 @@ def prepare_uci(args, cache):
 
 def prepare(args):
     config = dict(version=VERSION,dataset=args.dataset,split_seed=args.split_seed,
-                  stride=args.stride if args.dataset=='wisdm' else 64,gap_factor=args.gap_factor)
+                  stride=args.stride if args.dataset=='wisdm' else 64,
+                  protocol='within_person_raw_blocks_64_16_20' if args.dataset=='wisdm' else 'official_uci_subject_test_validation_from_train')
     key = hashlib.sha256(json.dumps(config,sort_keys=True).encode()).hexdigest()[:12]
     cache = (getattr(args,'prepared_dir',None) or args.output/'prepared')/f'{args.dataset}_{key}'
     if not (cache/'manifest.json').exists():
@@ -200,6 +254,21 @@ def prepare(args):
     for name,expected in meta['array_sha256'].items():
         if digest(cache/name)!=expected: raise ValueError(f'Cache checksum mismatch: {name}')
     if digest(cache/'scaler.npz')!=meta['scaler_sha256']: raise ValueError('Scaler checksum mismatch')
+    provenance={}
+    for part in ['train','val','test']:
+        x=np.load(cache/f'{part}_x.npy',mmap_mode='r');y=np.load(cache/f'{part}_y.npy')
+        provenance[part]=np.load(cache/f'{part}_provenance.npy')
+        if x.shape!=(len(y),200 if args.dataset=='wisdm' else 128,6):raise ValueError('Cached input dimensions mismatch')
+        if len(provenance[part])!=len(y):raise ValueError('Provenance/label dimensions mismatch')
+        if set(y.tolist())!=set(range(len(meta['classes']))):raise ValueError('Missing class in cached partition')
+    if args.dataset=='wisdm':
+        for a,b in [('train','val'),('train','test'),('val','test')]:
+            if intervals_overlap(provenance[a],provenance[b]):raise ValueError('Cached WISDM partitions share raw samples')
+        if not (set(provenance['val'][:,0])|set(provenance['test'][:,0])).issubset(set(provenance['train'][:,0])):
+            raise ValueError('Known-participant protocol contains unseen evaluation people')
+    else:
+        for a,b in [('train','val'),('train','test'),('val','test')]:
+            if set(provenance[a])&set(provenance[b]):raise ValueError('Official UCI subject separation violated')
     return cache,meta
 
 
@@ -321,9 +390,12 @@ def evaluate(model,loader,device):
 
 def run_one(args,cache,meta,variant,seed,device):
     seed_all(seed); model=RevisionModel(variant,len(meta['classes'])).to(device)
-    cfg=dict(version=VERSION,script_sha256=digest(__file__),dataset=args.dataset,variant=variant,seed=seed,manifest_sha256=digest(cache/'manifest.json'),
+    code_hash=hashlib.sha256(Path(__file__).read_text(encoding='utf-8').encode()).hexdigest()
+    cfg=dict(version=VERSION,script_sha256=code_hash,dataset=args.dataset,variant=variant,seed=seed,manifest_sha256=digest(cache/'manifest.json'),
              epochs=args.epochs,batch_size=args.batch_size,lr=args.lr,patience=args.patience,
-             parameters=sum(p.numel() for p in model.parameters()),device=str(device),torch=torch.__version__)
+             parameters=sum(p.numel() for p in model.parameters()),device=str(device),torch=torch.__version__,
+             evaluation_protocol=meta.get('config',{}).get('protocol','synthetic_test'),
+             training_recipe='original full v2: AdamW, OneCycleLR, smoothing 0.1, original augmentation')
     if variant=='baseline3':
         cfg['baseline_specification']='paper-stated architecture; FFN=512/dropout=0.1 assumed; output classes and shared training protocol adapted; not exact score reproduction'
     folder=args.output/'runs'/args.dataset/variant/f'seed_{seed}'; folder.mkdir(parents=True,exist_ok=True)
@@ -353,15 +425,16 @@ def run_one(args,cache,meta,variant,seed,device):
         stop_reason='max_epochs'
         for epoch in range(start,args.epochs):
             if stale>=args.patience: stop_reason='early_stopping'; break
-            t=time.time(); model.train(); total=0.; n=0
+            t=time.time(); model.train(); total=0.; n=0; train_correct=0
             for x,y in train:
                 x=x.to(device); y=y.to(device); optimizer.zero_grad(set_to_none=True)
-                loss=nn.functional.cross_entropy(model(x),y,label_smoothing=.1)
+                logits=model(x); loss=nn.functional.cross_entropy(logits,y,label_smoothing=.1)
+                train_correct+=(logits.argmax(1)==y).sum().item()
                 if not torch.isfinite(loss): raise RuntimeError('Nonfinite training loss')
                 loss.backward(); nn.utils.clip_grad_norm_(model.parameters(),1.); optimizer.step(); scheduler.step()
                 total+=loss.item()*len(y); n+=len(y)
             metrics,_,_=evaluate(model,val,device)
-            row=dict(epoch=epoch+1,train_loss=total/n,val_loss=metrics['loss'],val_accuracy=metrics['accuracy'],
+            row=dict(epoch=epoch+1,train_loss=total/n,train_accuracy=train_correct/n,learning_rate=optimizer.param_groups[0]['lr'],val_loss=metrics['loss'],val_accuracy=metrics['accuracy'],
                      val_macro_f1=metrics['macro_f1'],seconds=time.time()-t); history.append(row)
             if metrics['accuracy']>best:
                 best=metrics['accuracy']; stale=0
@@ -370,26 +443,38 @@ def run_one(args,cache,meta,variant,seed,device):
             save_checkpoint(folder/'last.pt',dict(model=model.state_dict(),optimizer=optimizer.state_dict(),scheduler=scheduler.state_dict(),
                 epoch=epoch,best=best,stale=stale,history=history,rng=rng_state()))
             save_json(folder/'history.json',history)
-            print(f'{args.dataset}/{variant}/{seed} epoch {epoch+1}: val={metrics["accuracy"]:.4f}, best={best:.4f}, {row["seconds"]:.1f}s',flush=True)
+            print(f'{args.dataset}/{variant}/{seed} epoch {epoch+1}: train={train_correct/n:.4f}, val={metrics["accuracy"]:.4f}, best={best:.4f}, {row["seconds"]:.1f}s',flush=True)
         save_json(folder/'train_complete.json',dict(best_val_accuracy=best,epochs_completed=len(history),
                   stop_reason=stop_reason,training_validation_seconds=sum(r['seconds'] for r in history)))
     if args.stage in ['test','all']:
-        if (folder/'test_metrics.json').exists():
-            print('Keeping previously saved test evaluation:',folder,flush=True); return
+        if (folder/'test_metrics.json').exists() and (folder/'test_predictions.csv').exists():
+            previous=json.loads((folder/'test_metrics.json').read_text())
+            if previous.get('best_checkpoint_sha256')!=digest(folder/'best.pt'):
+                raise ValueError('Best checkpoint changed after test evaluation; preserve the existing study.')
+            if previous.get('prediction_sha256')==digest(folder/'test_predictions.csv'):
+                print('Keeping previously saved test evaluation:',folder,flush=True); return
         if not (folder/'train_complete.json').exists(): raise RuntimeError('Complete training before test evaluation')
         ck=torch.load(folder/'best.pt',map_location='cpu',weights_only=False); model.load_state_dict(ck['model'])
         metrics,truth,preds=evaluate(model,loader('test'),device)
         labels=list(range(len(meta['classes'])))
         completion=json.loads((folder/'train_complete.json').read_text())
-        save_json(folder/'test_metrics.json',dict(**metrics,checkpoint_epoch=ck['epoch'],seed=seed,variant=variant,dataset=args.dataset,
+        record=dict(**metrics,checkpoint_epoch=ck['epoch'],seed=seed,variant=variant,dataset=args.dataset,
             training_stop_reason=completion.get('stop_reason','unknown'),
             report=classification_report(truth,preds,labels=labels,target_names=meta['classes'],output_dict=True,zero_division=0),
-            confusion_matrix=confusion_matrix(truth,preds,labels=labels).tolist()))
+            confusion_matrix=confusion_matrix(truth,preds,labels=labels).tolist(),
+            evaluated_examples=len(truth),best_checkpoint_sha256=digest(folder/'best.pt'))
         prov=np.load(cache/'test_provenance.npy')
-        with open(folder/'test_predictions.csv','w',newline='') as f:
-            w=csv.writer(f); w.writerow(['index','subject','true_code','predicted_code'])
+        temporary_predictions=folder/'test_predictions.csv.tmp'
+        with open(temporary_predictions,'w',newline='') as f:
+            w=csv.writer(f); w.writerow(['index','subject','true_code','predicted_code','raw_start_timestamp','raw_end_timestamp'])
             for i,(y,p) in enumerate(zip(truth,preds)):
-                subject=int(prov[i,0]) if prov.ndim==2 else int(prov[i]); w.writerow([i,subject,meta['classes'][y],meta['classes'][p]])
+                subject=int(prov[i,0]) if prov.ndim==2 else int(prov[i])
+                start=int(prov[i,1]) if prov.ndim==2 else ''
+                end=int(prov[i,2]) if prov.ndim==2 else ''
+                w.writerow([i,subject,meta['classes'][y],meta['classes'][p],start,end])
+        temporary_predictions.replace(folder/'test_predictions.csv')
+        record['prediction_sha256']=digest(folder/'test_predictions.csv')
+        save_json(folder/'test_metrics.json',record)
         print('TEST:',metrics,flush=True)
 
 
@@ -417,15 +502,14 @@ def main():
     p.add_argument('--seeds',nargs='+',type=int,default=[42,43,44])
     p.add_argument('--split-seed',type=int,default=42)
     p.add_argument('--epochs',type=int,default=100)
-    p.add_argument('--batch-size',type=int,default=32)
+    p.add_argument('--batch-size',type=int,default=128)
     p.add_argument('--patience',type=int,default=15)
     p.add_argument('--lr',type=float,default=3e-4)
     p.add_argument('--stride',type=int,default=50)
-    p.add_argument('--gap-factor',type=float,default=3.)
     p.add_argument('--resume',action='store_true')
     p.add_argument('--smoke',action='store_true',help='Check model forward/backward and checkpoint I/O on the chosen device without downloading data')
     args=p.parse_args()
-    if min(args.epochs,args.batch_size,args.patience,args.stride)<=0 or args.lr<=0 or args.gap_factor<=1: p.error('Invalid training or preprocessing values')
+    if min(args.epochs,args.batch_size,args.patience,args.stride)<=0 or args.lr<=0: p.error('Invalid training or preprocessing values')
     if len(set(args.seeds))!=len(args.seeds): p.error('Training seeds must be unique')
     args.output.mkdir(parents=True,exist_ok=True)
     device=get_device(args.device); print('Device:',device,flush=True)

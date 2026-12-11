@@ -1,48 +1,65 @@
-# Nine independent Colab CUDA notebooks
+# Nine Colab notebooks: original experiment, corrected data separation
 
-**Full study: 9 configurations × 3 seeds = 27 training runs.** Each notebook keeps the original maximum of 100 epochs, batch size 32, and early stopping patience 15. No time cap, reduced epoch budget, or one-seed pilot is applied.
+**Version 2 replaces the accidental unseen-person WISDM study.** It keeps the original phone HAR task, accelerometer/gyroscope fusion, CNN–Transformer design, training additions and 100-epoch maximum. There are no runtime caps. The split is now subject-dependent and temporally blocked within each participant/activity recording, with no shared raw samples across train/validation/test windows.
 
-Each person runs their three notebooks sequentially on their own Colab GPU allowance. The jobs are independent; do not repeat someone else’s notebook. Distribution is equal by notebook count, not guaranteed equal runtime.
-
-| Person | Notebook | Configuration |
+| Person | Open in Colab | Configuration |
 |---|---|---|
-| Faryal | [Open 01 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/01_WISDM_baseline.ipynb) | Paper-specified baseline, adapted to 18 classes |
-| Faryal | [Open 02 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/02_WISDM_full_accel.ipynb) | Full v2, accelerometer only |
-| Faryal | [Open 03 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/03_WISDM_full_accel_gyro.ipynb) | Full v2, accelerometer + gyroscope |
-| Amna | [Open 04 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/04_WISDM_no_CNN.ipynb) | Ablation: no CNN |
-| Amna | [Open 05 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/05_WISDM_single_scale.ipynb) | Ablation: one convolution scale |
-| Amna | [Open 06 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/06_WISDM_no_outer_skip.ipynb) | Ablation: no extra outer skip |
-| Faryal 2 | [Open 07 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/07_WISDM_no_SE.ipynb) | Ablation: no SE |
-| Faryal 2 | [Open 08 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/08_WISDM_mean_pool.ipynb) | Ablation: mean pooling |
-| Faryal 2 | [Open 09 in Colab](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/09_UCI_HAR_full.ipynb) | UCI-HAR: separate full-model training |
+| Faryal | [Notebook 01](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/01_WISDM_baseline.ipynb) | Paper-specified baseline, adapted to 18 classes |
+| Faryal | [Notebook 02](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/02_WISDM_full_accel.ipynb) | Full v2, accelerometer only |
+| Faryal | [Notebook 03](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/03_WISDM_full_accel_gyro.ipynb) | Full v2, accelerometer + gyroscope |
+| Amna | [Notebook 04](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/04_WISDM_no_CNN.ipynb) | Ablation: no CNN |
+| Amna | [Notebook 05](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/05_WISDM_single_scale.ipynb) | Ablation: one convolution scale |
+| Amna | [Notebook 06](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/06_WISDM_no_outer_skip.ipynb) | Ablation: no extra outer skip |
+| Faryal 2 | [Notebook 07](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/07_WISDM_no_SE.ipynb) | Ablation: no SE |
+| Faryal 2 | [Notebook 08](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/08_WISDM_mean_pool.ipynb) | Ablation: mean pooling |
+| Faryal 2 | [Notebook 09](https://colab.research.google.com/github/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/blob/codex/har-mac-gpu-revision/revision_training/colab_cuda/09_UCI_HAR_full.ipynb) | UCI-HAR: separate full-model training |
 
-## Running
+## What is preserved
 
-1. Open an assigned notebook and select **Runtime → Change runtime type → GPU**.
-2. Run setup cells and authorize your own Google Drive. The runner is embedded; no clone or separate Python file is required.
-3. The verified prepared WISDM/UCI cache downloads from the repository’s release instead of the slow UCI server. A compressed copy is reused from Drive; arrays are read from local Colab storage.
-4. Run the CUDA smoke/data checks, then the training cell. All three seeds run sequentially; checkpoints persist after every complete epoch. Rerun the cell after interruption using identical settings.
-5. Leave final test evaluation off until all planned experiments and choices are frozen. Then enable `RUN_FINAL_TEST` and run the test stage; no retraining is required for completed seeds.
-6. Each person sends their three notebook result directories from `MyDrive/HAR_revision_colab/studies/full_e100_b32_split42/`. Combine the nine directories in a single folder and use `collect_results.py`.
+- Full v2 multi-scale kernels 3/7/15, two CNN layers per branch, width 128, three Transformer layers, extra outer skips, SE, temporal attention pooling, and optional gyroscope input.
+- Original full-pipeline training: AdamW, LR maximum 3e-4, OneCycleLR, smoothing 0.1, original augmentation, batch 128, up to 100 epochs and patience 15. All matched WISDM configurations share the same recipe and examples. Three seeds per configuration: 27 fits total.
+- Corrected paper-stated baseline dimensions, exact parameter counts, explicit model configurations, checkpoints, predictions, and paired comparison summaries.
 
-If a runtime is replaced, start setup cells again to restore the embedded runner and local data, then resume. Google Drive saves the checkpoints; it does not override Colab session limits. The runner records Torch and device metadata and rejects conflicting resume configurations. If a version changes, restart the affected seed under a new study path. Do not edit away a mismatch check.
+## What changes to remove shared-sample leakage
 
-If GPU memory is insufficient at batch size 32, agree on a smaller batch size **for all matched runs before starting**, and use the new study directory automatically derived from that setting. Don’t lower epochs merely to match a deadline.
+For each participant’s chronological activity recording, assign raw rows to 64% training, 16% validation and 20% test. This keeps an 80/20 training/validation division inside the first 80% development portion. Generate the original 200-sample, stride-50 single-label windows, discarding any that cross a partition boundary. Overlap within a partition is retained; overlap across partitions is prohibited. Fit channel normalization on training windows only.
 
-## Results and interpretation
+**Scope:** participants and recording sessions are intentionally shared. This is within-person, within-recording evaluation; it cannot support unseen-person or unseen-session generalization. Nearby windows remain correlated even without shared raw samples. Describe this limitation and use participant-aware analysis, not independent-window significance tests.
 
-Per seed: `best.pt`, `last.pt`, `config.json`, `environment.json`, `history.json`, `train_complete.json`; after final test: `test_metrics.json`, `test_predictions.csv`, per-class report and confusion-matrix plot. Each notebook also saves validation curves, per-run test CSV, and a test mean/std summary.
+All models use the same sensor-aligned examples. No new gap-filtering threshold is applied; timestamp gaps and dropped boundary windows are audited. Actual window proportions differ from nominal raw-row percentages because split-crossing windows are discarded.
 
-The collector requires all 27 runs by default and checks duplicate jobs, matching preprocessing per dataset, approved runner-version hashes/common training settings, and final test availability. It produces a combined seed table, accuracy/macro-F1 mean ± sample standard deviation, and paired per-seed differences. It does **not** declare statistical significance.
+UCI-HAR keeps its official subject-disjoint test partition. A validation-subject subset is created only from official training subjects. This is separate training, not transfer learning. Its protocol differs from WISDM and is reported separately.
 
-Notebook 01 now matches the explicitly stated baseline architecture and adapts its output to 18 classes. Unspecified FFN/dropout choices and the common training protocol are disclosed in [BASELINE_VERIFICATION.md](BASELINE_VERIFICATION.md); exact reproduction of the published score is not claimed. Use `full3` as the component-removal reference and `full6` versus `full3` for fusion. UCI-HAR is separate training, not transfer learning.
+## Run and save
 
-## Reproducibility and validation
+1. Open a fresh notebook from this index; old saved Colab copies do not update automatically.
+2. Choose a Colab GPU, run setup and mount your own Drive. Prepared data download from the NEW GitHub release.
+Before launching all jobs, you may run notebook 01 with SEEDS=[42] at the full settings as a setup check. Restore [42,43,44] afterward; completed seed 42 is retained. Final reporting still requires all seeds.
+3. Train the three seeds. New outputs go to `MyDrive/HAR_original_scope_v2/studies/original_scope_v2_e100_b128/`.
+4. Old `HAR_revision_colab` results and data are preserved. They cannot be used as checkpoints or scores for this revised split. Fresh fitting is required; completed fits in the new study can resume normally.
+5. Keep final test evaluation off until the planned comparisons/settings are fixed, then enable it and evaluate the saved checkpoints.
+6. Combine each person’s three output directories under one study root. Run `python collect_results.py --root PATH_TO_STUDY` for all 27 runs.
 
-Corrected baseline runner SHA256: `92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e`. Notebooks 02–09 retain `a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0` for checkpoint compatibility; their models and training are unchanged. Approved version pairs are explicitly listed in runner_compatibility.json. All defaults use split seed 42 and seeds 42, 43, 44. Prepared data are identical across WISDM models and channels.
+This is a retrospective protocol correction after validation-only investigation of earlier runs, not a preregistered experiment. Report the revised split honestly and replace every old score/table/plot with results from the same new protocol. Do not promise or reuse 96.81%; new accuracy must be measured.
 
-CPU tests and real-dataset preprocessing/batch checks passed. The notebooks’ code cells are parsed and their configuration/source consistency is checked locally. Full Colab CUDA execution and the 27 accuracy experiments have not been run here; the included smoke cell checks the assigned GPU before training.
+## Reviewer items
 
-## Dataset credits
+| Concern | Notebook support |
+|---|---|
+| Unmatched headline numbers | Compare the new local baseline and proposed models on the same split; report percentage-point differences |
+| Conflicting main and ablation numbers | One runner/config schema and common manifests; component removals compare with full3, fusion with full3 versus full6 |
+| Validation versus test | Separate roles; only validation selects checkpoints; test stage defaults off |
+| Overlap and split ambiguity | Raw roles assigned first; zero cross-partition timestamp intersection checked; subject-dependent scope explicit |
+| Unsupported component claims | Collector returns signed per-seed deltas; report gains or losses as observed |
+| Citations | Manuscript bibliography still needs its own audit |
+| Seeds/std/significance | Three seeds and sample std; predictions saved for later participant-aware significance analysis |
+| Transfer claim | UCI is clearly separate training |
+| Parameter counts | Exact counts saved with the number of output classes |
 
-Prepared caches and checksums: [GitHub release](https://github.com/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/releases/tag/har-revision-data-v1). WISDM: Gary Weiss (2019), DOI https://doi.org/10.24432/C5HK59. UCI HAR: Reyes-Ortiz et al. (2013), DOI https://doi.org/10.24432/C54S4K. Source datasets are CC BY 4.0; release notes document our preprocessing changes. No original-creator endorsement is implied.
+## Baseline and validation
+
+The baseline uses the original paper’s stated width 128, two encoders/four heads, SE reduction 16 and tanh pooling hidden width 64. FFN width 512 and dropout 0.1 are disclosed assumptions; 18 outputs and the common training recipe are study adaptations. Exact reproduction of the published baseline score is not claimed.
+
+All nine embed the same runner SHA256 `2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a`. Local tests cover block boundaries, shared endpoints, source/version consistency, all model forward/backward passes, scaler provenance and resumed training. Real prepared data are checked for dimensions, classes and sample separation. Full Colab CUDA training has not been run here; each notebook starts with a GPU smoke check.
+
+Dataset caches: [release and CC BY 4.0 attribution](https://github.com/faruuu-19/Multi-Scale-CNN-Transformer-Fusion-with-Gyroscope-Integration-for-Human-Activity-Recognition/releases/tag/har-original-scope-v2). WISDM: Gary Weiss, DOI https://doi.org/10.24432/C5HK59. UCI HAR: Reyes-Ortiz et al., DOI https://doi.org/10.24432/C54S4K.

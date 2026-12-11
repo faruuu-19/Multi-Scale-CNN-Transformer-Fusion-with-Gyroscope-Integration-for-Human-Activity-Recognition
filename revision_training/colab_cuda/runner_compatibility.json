@@ -1,36 +1,29 @@
 {
-  "reason": "Only the baseline architecture and its config description change. Non-baseline numerical equivalence is tested; training/preprocessing stay identical. Old baseline results must be rerun.",
+  "study_version": "original-scope-v2",
   "allowed_script_sha256_by_variant": {
     "baseline3": [
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "full3": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "full6": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "no_cnn": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "single_scale": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "no_outer_skip": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "no_se": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ],
     "mean_pool": [
-      "a382657a94cd7956329aa636c7c600e61ff7f135a4c92fbcc2159af455de9aa0",
-      "92eb8b20d8a297b349c3346efc3f5fec6a8804d4bb764e7f3764d57aebd59d0e"
+      "2cfed32c7c9f2400849934acce1ae0213e28166ef11641bcdbc02505dedc3f0a"
     ]
   }
 }

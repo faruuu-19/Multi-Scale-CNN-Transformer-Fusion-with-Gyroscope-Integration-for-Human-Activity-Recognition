@@ -39,20 +39,39 @@ class RevisionTests(unittest.TestCase):
         self.assertIsInstance(m.pool.fc[1],torch.nn.Tanh)
         self.assertEqual(m.head.in_features,128); self.assertEqual(m.head.out_features,18)
 
-    def test_windows_respect_gaps_and_labels(self):
-        n=20
-        frame=pd.DataFrame(dict(subject=[1600]*n,label=['A']*10+['B']*10,
-                    timestamp=list(range(10))+list(range(100,110))))
-        for c in ['x','y','z','gx','gy','gz']: frame[c]=np.arange(n,dtype=np.float32)
-        x,y,prov,raw,gap=tr.continuous_windows(frame,4,2,3)
-        self.assertEqual(len(x),8)
-        self.assertTrue(all(end-start==3 for _,start,end in prov))
-        self.assertEqual(y,['A']*4+['B']*4)
+    def test_raw_blocks_precede_windows_and_do_not_overlap(self):
+        n=4000
+        frame=pd.DataFrame(dict(subject=[1600]*n,label=['A']*2000+['B']*2000,timestamp=np.arange(n)))
+        for c in ['x','y','z','gx','gy','gz']:frame[c]=np.arange(n,dtype=np.float32)
+        portions,audit=tr.blocked_windows(frame,200,50)
+        for name,(x,y,p) in portions.items():
+            self.assertGreater(len(x),0)
+            self.assertEqual(set(y),{'A','B'})
+            self.assertEqual(set(p[:,0]),{1600})
+            for row,code in zip(x,y):
+                indexes=row[:,0].astype(int)
+                role,_=tr.blocked_roles(frame.label.to_numpy())
+                expected=['train','val','test'].index(name)
+                self.assertTrue(np.all(role[indexes]==expected))
+                self.assertTrue(np.all(frame.label.to_numpy()[indexes]==code))
+        for a,b in [('train','val'),('train','test'),('val','test')]:
+            self.assertFalse(tr.intervals_overlap(portions[a][2],portions[b][2]))
+        self.assertGreater(audit['discarded_windows']['cross_partition'],0)
+        self.assertFalse(audit['timestamp_gap_filter_applied'])
 
-    def test_subject_disjoint_and_repeatable(self):
-        a=tr.split_subjects(range(1600,1651),42,(35,8,8))
-        self.assertEqual(a,tr.split_subjects(range(1600,1651),42,(35,8,8)))
-        self.assertEqual(len(set(a['train']+a['val']+a['test'])),51)
+    def test_overlap_guard_catches_one_shared_raw_sample(self):
+        a=np.array([[1600,0,199]])
+        self.assertTrue(tr.intervals_overlap(a,np.array([[1600,199,398]])))
+        self.assertFalse(tr.intervals_overlap(a,np.array([[1600,200,399]])))
+        self.assertFalse(tr.intervals_overlap(a,np.array([[1601,0,199]])))
+
+    def test_raw_role_boundaries_are_fixed_and_keep_all_rows(self):
+        roles,blocks=tr.blocked_roles(['A']*2000)
+        self.assertEqual(np.bincount(roles).tolist(),[1280,320,400])
+        self.assertEqual(blocks[0]['train_end'],1280)
+        self.assertEqual(blocks[0]['val_end'],1600)
+
+
 
     def test_reject_ambiguous_sensor_keys(self):
         with tempfile.TemporaryDirectory() as t:
@@ -100,6 +119,12 @@ class RevisionTests(unittest.TestCase):
             args.stage='test'; tr.run_one(args,cache,meta,'full6',42,torch.device('cpu'))
             metrics=json.loads((folder/'test_metrics.json').read_text())
             self.assertEqual(sum(sum(r) for r in metrics['confusion_matrix']),6)
+            self.assertEqual(metrics['prediction_sha256'],tr.digest(folder/'test_predictions.csv'))
+            with patch.object(tr,'evaluate',side_effect=AssertionError('Complete test artifacts must be reused')):
+                tr.run_one(args,cache,meta,'full6',42,torch.device('cpu'))
+            with open(folder/'test_predictions.csv','a') as stream:stream.write('incomplete\n')
+            tr.run_one(args,cache,meta,'full6',42,torch.device('cpu'))
+            self.assertEqual(tr.digest(folder/'test_predictions.csv'),metrics['prediction_sha256'])
             tr.summarize(root); self.assertTrue((root/'summary_test.csv').exists())
 
 
