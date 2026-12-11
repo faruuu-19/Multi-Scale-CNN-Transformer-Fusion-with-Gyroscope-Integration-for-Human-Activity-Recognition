@@ -185,7 +185,7 @@ def prepare(args):
     config = dict(version=VERSION,dataset=args.dataset,split_seed=args.split_seed,
                   stride=args.stride if args.dataset=='wisdm' else 64,gap_factor=args.gap_factor)
     key = hashlib.sha256(json.dumps(config,sort_keys=True).encode()).hexdigest()[:12]
-    cache = args.output/'prepared'/f'{args.dataset}_{key}'
+    cache = (getattr(args,'prepared_dir',None) or args.output/'prepared')/f'{args.dataset}_{key}'
     if not (cache/'manifest.json').exists():
         download_data(args.data_dir,args.dataset); cache.mkdir(parents=True,exist_ok=True)
         meta = prepare_wisdm(args,cache) if args.dataset=='wisdm' else prepare_uci(args,cache)
@@ -326,7 +326,9 @@ def run_one(args,cache,meta,variant,seed,device):
         raise ValueError(f'Configuration changed at {folder}; choose a new --output directory')
     save_json(folder/'config.json',cfg)
     env=dict(python=sys.version,platform=platform.platform(),numpy=np.__version__,pandas=pd.__version__,torch=torch.__version__,
-             device=str(device),mps_fallback=os.getenv('PYTORCH_ENABLE_MPS_FALLBACK','unset'))
+             device=str(device),cuda_version=torch.version.cuda,
+             gpu_name=torch.cuda.get_device_name(device) if device.type=='cuda' else None,
+             mps_fallback=os.getenv('PYTORCH_ENABLE_MPS_FALLBACK','unset'))
     save_json(folder/'environment.json',env)
     def loader(part,augment=False):
         return DataLoader(HARData(cache,part,model.channels,augment),batch_size=args.batch_size,
@@ -343,8 +345,9 @@ def run_one(args,cache,meta,variant,seed,device):
             model.load_state_dict(ck['model']); optimizer.load_state_dict(ck['optimizer']); scheduler.load_state_dict(ck['scheduler'])
             start=ck['epoch']+1; best=ck['best']; stale=ck['stale']; history=ck['history']; restore_rng(ck['rng'])
             print('Resuming at epoch',start+1,flush=True)
+        stop_reason='max_epochs'
         for epoch in range(start,args.epochs):
-            if stale>=args.patience: break
+            if stale>=args.patience: stop_reason='early_stopping'; break
             t=time.time(); model.train(); total=0.; n=0
             for x,y in train:
                 x=x.to(device); y=y.to(device); optimizer.zero_grad(set_to_none=True)
@@ -363,7 +366,8 @@ def run_one(args,cache,meta,variant,seed,device):
                 epoch=epoch,best=best,stale=stale,history=history,rng=rng_state()))
             save_json(folder/'history.json',history)
             print(f'{args.dataset}/{variant}/{seed} epoch {epoch+1}: val={metrics["accuracy"]:.4f}, best={best:.4f}, {row["seconds"]:.1f}s',flush=True)
-        save_json(folder/'train_complete.json',dict(best_val_accuracy=best,epochs_completed=len(history)))
+        save_json(folder/'train_complete.json',dict(best_val_accuracy=best,epochs_completed=len(history),
+                  stop_reason=stop_reason,training_validation_seconds=sum(r['seconds'] for r in history)))
     if args.stage in ['test','all']:
         if (folder/'test_metrics.json').exists():
             print('Keeping previously saved test evaluation:',folder,flush=True); return
@@ -371,7 +375,9 @@ def run_one(args,cache,meta,variant,seed,device):
         ck=torch.load(folder/'best.pt',map_location='cpu',weights_only=False); model.load_state_dict(ck['model'])
         metrics,truth,preds=evaluate(model,loader('test'),device)
         labels=list(range(len(meta['classes'])))
+        completion=json.loads((folder/'train_complete.json').read_text())
         save_json(folder/'test_metrics.json',dict(**metrics,checkpoint_epoch=ck['epoch'],seed=seed,variant=variant,dataset=args.dataset,
+            training_stop_reason=completion.get('stop_reason','unknown'),
             report=classification_report(truth,preds,labels=labels,target_names=meta['classes'],output_dict=True,zero_division=0),
             confusion_matrix=confusion_matrix(truth,preds,labels=labels).tolist()))
         prov=np.load(cache/'test_provenance.npy')
@@ -398,6 +404,7 @@ def main():
     p.add_argument('--dataset',choices=['wisdm','uci'],default='wisdm')
     p.add_argument('--data-dir',type=Path,default=Path('data'))
     p.add_argument('--output',type=Path,default=Path('revision_results'))
+    p.add_argument('--prepared-dir',type=Path,help='Keep verified prepared arrays separate from persistent checkpoint storage')
     p.add_argument('--device',choices=['auto','mps','cuda','cpu'],default='auto')
     p.add_argument('--stage',choices=['prepare','train','test','all'],default='train')
     p.add_argument('--suite',choices=['core','full'],default='core')

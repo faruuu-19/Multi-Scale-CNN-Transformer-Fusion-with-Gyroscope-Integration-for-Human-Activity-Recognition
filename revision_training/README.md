@@ -1,5 +1,7 @@
 # HAR paper revision: run on a MacBook GPU
 
+For the three-person Colab study, use **[nine independent CUDA notebooks](colab_cuda/README.md)**. Each notebook runs one configuration with three seeds and up to 100 epochs; three notebooks are assigned to each person. They use verified prepared-data release assets rather than downloading the original dataset ZIPs from UCI.
+
 This package repairs the evaluation protocol in the paper's original notebooks. It includes a command-line Python runner and a notebook that calls the same runner. Existing notebooks are unchanged. **These files do not contain new experimental results.**
 
 ## Mac setup
